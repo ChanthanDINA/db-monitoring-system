@@ -1,0 +1,4 @@
+*
+!services/control-plane
+!db/migrations
+**/__pycache__

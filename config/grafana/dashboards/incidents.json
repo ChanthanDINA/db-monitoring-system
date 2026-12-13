@@ -1,0 +1,483 @@
+{
+ "uid": "dba-incidents",
+ "title": "Incidents and backups",
+ "tags": [
+  "dba"
+ ],
+ "timezone": "",
+ "schemaVersion": 41,
+ "version": 1,
+ "refresh": "1m",
+ "time": {
+  "from": "now-7d",
+  "to": "now"
+ },
+ "editable": false,
+ "graphTooltip": 1,
+ "links": [
+  {
+   "type": "dashboards",
+   "tags": [
+    "dba"
+   ],
+   "asDropdown": true,
+   "title": "Dashboards",
+   "includeVars": false,
+   "keepTime": true
+  }
+ ],
+ "templating": {
+  "list": []
+ },
+ "annotations": {
+  "list": []
+ },
+ "panels": [
+  {
+   "type": "table",
+   "title": "Unresolved incidents",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "management-db"
+   },
+   "description": "",
+   "targets": [
+    {
+     "refId": "A",
+     "rawSql": "SELECT incident_number AS \"#\", severity, status, title, server_label AS server,\n  assigned_to AS \"assigned to\", opened_at AS opened, reopen_count AS reopened\nFROM monitoring.incidents WHERE status NOT IN ('resolved','closed')\nORDER BY array_position(ARRAY['critical','warning'], severity::text), opened_at DESC LIMIT 200",
+     "format": "table",
+     "rawQuery": true,
+     "editorMode": "code",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "management-db"
+     }
+    }
+   ],
+   "options": {
+    "cellHeight": "sm",
+    "showHeader": true
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short"
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "severity"
+      },
+      "properties": [
+       {
+        "id": "mappings",
+        "value": [
+         {
+          "type": "value",
+          "options": {
+           "critical": {
+            "text": "critical",
+            "color": "#dc3c3d"
+           },
+           "warning": {
+            "text": "warning",
+            "color": "#fbb315"
+           }
+          }
+         }
+        ]
+       },
+       {
+        "id": "custom.cellOptions",
+        "value": {
+         "type": "color-text"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "#"
+      },
+      "properties": [
+       {
+        "id": "custom.width",
+        "value": 60
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "title"
+      },
+      "properties": [
+       {
+        "id": "custom.width",
+        "value": 400
+       }
+      ]
+     }
+    ]
+   },
+   "id": 1,
+   "gridPos": {
+    "x": 0,
+    "y": 0,
+    "w": 24,
+    "h": 9
+   }
+  },
+  {
+   "type": "table",
+   "title": "Resolved in the selected period",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "management-db"
+   },
+   "description": "",
+   "targets": [
+    {
+     "refId": "A",
+     "rawSql": "SELECT incident_number AS \"#\", severity, title, opened_at AS opened,\n  resolved_at AS resolved, extract(epoch FROM acknowledged_at - opened_at) AS \"time to acknowledge\",\n  extract(epoch FROM resolved_at - opened_at) AS \"time to resolve\", root_cause AS \"root cause\"\nFROM monitoring.incidents WHERE status IN ('resolved','closed') AND $__timeFilter(resolved_at)\nORDER BY resolved_at DESC LIMIT 200",
+     "format": "table",
+     "rawQuery": true,
+     "editorMode": "code",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "management-db"
+     }
+    }
+   ],
+   "options": {
+    "cellHeight": "sm",
+    "showHeader": true
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short"
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "severity"
+      },
+      "properties": [
+       {
+        "id": "mappings",
+        "value": [
+         {
+          "type": "value",
+          "options": {
+           "critical": {
+            "text": "critical",
+            "color": "#dc3c3d"
+           },
+           "warning": {
+            "text": "warning",
+            "color": "#fbb315"
+           }
+          }
+         }
+        ]
+       },
+       {
+        "id": "custom.cellOptions",
+        "value": {
+         "type": "color-text"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "#"
+      },
+      "properties": [
+       {
+        "id": "custom.width",
+        "value": 60
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "title"
+      },
+      "properties": [
+       {
+        "id": "custom.width",
+        "value": 420
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "time to acknowledge"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "s"
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "time to resolve"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "s"
+       }
+      ]
+     }
+    ]
+   },
+   "id": 2,
+   "gridPos": {
+    "x": 0,
+    "y": 9,
+    "w": 24,
+    "h": 9
+   }
+  },
+  {
+   "type": "table",
+   "title": "Backup status",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "management-db"
+   },
+   "description": "",
+   "targets": [
+    {
+     "refId": "A",
+     "rawSql": "SELECT instance_code AS instance, engine_code AS engine, environment_code AS environment,\n  CASE WHEN backup_rpo_hours IS NULL THEN 'no RPO set' WHEN rpo_breached THEN 'BREACHED' ELSE 'within RPO' END AS rpo,\n  backup_rpo_hours AS \"RPO hours\", last_success_at AS \"last success\", last_status AS \"last run\",\n  backup_size_bytes AS size, last_restore_test_at AS \"last restore test\", last_restore_test_status AS \"restore result\"\nFROM monitoring.v_backup_status ORDER BY rpo_breached DESC, instance_code",
+     "format": "table",
+     "rawQuery": true,
+     "editorMode": "code",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "management-db"
+     }
+    }
+   ],
+   "options": {
+    "cellHeight": "sm",
+    "showHeader": true
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short"
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "rpo"
+      },
+      "properties": [
+       {
+        "id": "mappings",
+        "value": [
+         {
+          "type": "value",
+          "options": {
+           "BREACHED": {
+            "text": "BREACHED",
+            "color": "#dc3c3d"
+           },
+           "within RPO": {
+            "text": "within RPO",
+            "color": "#0aac23"
+           },
+           "no RPO set": {
+            "text": "no RPO set",
+            "color": "text"
+           }
+          }
+         }
+        ]
+       },
+       {
+        "id": "custom.cellOptions",
+        "value": {
+         "type": "color-text"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "size"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "bytes"
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "last run"
+      },
+      "properties": [
+       {
+        "id": "mappings",
+        "value": [
+         {
+          "type": "value",
+          "options": {
+           "failed": {
+            "text": "failed",
+            "color": "#dc3c3d"
+           },
+           "success": {
+            "text": "success",
+            "color": "#0aac23"
+           }
+          }
+         }
+        ]
+       },
+       {
+        "id": "custom.cellOptions",
+        "value": {
+         "type": "color-text"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "restore result"
+      },
+      "properties": [
+       {
+        "id": "mappings",
+        "value": [
+         {
+          "type": "value",
+          "options": {
+           "failed": {
+            "text": "failed",
+            "color": "#dc3c3d"
+           },
+           "success": {
+            "text": "success",
+            "color": "#0aac23"
+           }
+          }
+         }
+        ]
+       },
+       {
+        "id": "custom.cellOptions",
+        "value": {
+         "type": "color-text"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "id": 3,
+   "gridPos": {
+    "x": 0,
+    "y": 18,
+    "w": 24,
+    "h": 9
+   }
+  },
+  {
+   "type": "table",
+   "title": "Maintenance windows",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "management-db"
+   },
+   "description": "",
+   "targets": [
+    {
+     "refId": "A",
+     "rawSql": "SELECT job_name AS job, target, planned_start AS starts, planned_end AS ends, status, owner\nFROM monitoring.v_maintenance WHERE planned_end > now() - interval '7 days' ORDER BY planned_start DESC LIMIT 100",
+     "format": "table",
+     "rawQuery": true,
+     "editorMode": "code",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "management-db"
+     }
+    }
+   ],
+   "options": {
+    "cellHeight": "sm",
+    "showHeader": true
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short"
+    },
+    "overrides": []
+   },
+   "id": 4,
+   "gridPos": {
+    "x": 0,
+    "y": 27,
+    "w": 12,
+    "h": 9
+   }
+  },
+  {
+   "type": "table",
+   "title": "Operator audit trail",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "management-db"
+   },
+   "description": "",
+   "targets": [
+    {
+     "refId": "A",
+     "rawSql": "SELECT occurred_at AS time, actor, action, target FROM monitoring.operator_audit\nWHERE $__timeFilter(occurred_at) ORDER BY audit_id DESC LIMIT 200",
+     "format": "table",
+     "rawQuery": true,
+     "editorMode": "code",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "management-db"
+     }
+    }
+   ],
+   "options": {
+    "cellHeight": "sm",
+    "showHeader": true
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short"
+    },
+    "overrides": []
+   },
+   "id": 5,
+   "gridPos": {
+    "x": 12,
+    "y": 27,
+    "w": 12,
+    "h": 9
+   }
+  }
+ ]
+}

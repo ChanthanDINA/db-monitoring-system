@@ -1,0 +1,8 @@
+.env
+secrets/
+backups/
+*.pem
+*.key
+*.crt
+__pycache__/
+.pytest_cache/

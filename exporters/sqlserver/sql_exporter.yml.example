@@ -1,0 +1,10 @@
+# burningalchemist/sql_exporter 0.25.x. Contains a credential: mode 0600, outside source control.
+global:
+  scrape_timeout: 10s
+  scrape_timeout_offset: 500ms
+  min_interval: 0s
+target:
+  data_source_name: "sqlserver://dba_monitor:REPLACE_ME@sqlserver-host:1433?database=master&encrypt=true&trustservercertificate=false"
+  collectors: [sqlserver_basic]
+collector_files:
+  - "collectors/*.collector.yml"

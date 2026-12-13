@@ -1,0 +1,5 @@
+instance_code,server_code,engine,instance_name,address,port,service_name,exporter_address,exporter_port,credential_reference,collect_slow_queries,backup_rpo_hours
+lab-postgres,lab-host,POSTGRESQL,Lab PostgreSQL,lab-postgres,5432,,lab-postgres-exporter,9187,lab-postgres,true,24
+lab-mysql,lab-host,MYSQL,Lab MySQL,lab-mysql,3306,,lab-mysql-exporter,9104,lab-mysql,true,
+lab-sqlserver,lab-host,SQLSERVER,Lab SQL Server,lab-sqlserver,1433,,lab-sqlserver-exporter,9399,lab-sqlserver,true,
+lab-oracle,lab-host,ORACLE,Lab Oracle,lab-oracle,1521,FREEPDB1,lab-oracle-exporter,9161,lab-oracle,true,

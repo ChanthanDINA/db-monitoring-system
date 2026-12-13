@@ -1,0 +1,115 @@
+# Read-only DMV/catalog collector for burningalchemist/sql_exporter 0.25.x.
+# Requires VIEW SERVER STATE (SQL Server 2022+: VIEW SERVER PERFORMANCE STATE is
+# narrower), VIEW ANY DEFINITION and SELECT on msdb.dbo.backupset.
+collector_name: sqlserver_basic
+min_interval: 30s
+metrics:
+  - metric_name: sqlserver_start_time_seconds
+    type: gauge
+    help: Unix time at which the SQL Server instance started.
+    values: [start_time]
+    query: |
+      SELECT DATEDIFF_BIG(second, '1970-01-01', DATEADD(minute, DATEDIFF(minute, SYSDATETIME(), SYSUTCDATETIME()), sqlserver_start_time)) AS start_time
+      FROM sys.dm_os_sys_info;
+
+  - metric_name: sqlserver_user_sessions
+    type: gauge
+    help: Current user sessions connected to SQL Server.
+    values: [session_count]
+    query: |
+      SELECT COUNT(*) AS session_count FROM sys.dm_exec_sessions WHERE is_user_process = 1;
+
+  - metric_name: sqlserver_max_user_connections
+    type: gauge
+    help: Effective maximum number of user connections.
+    values: [max_connections]
+    query: |
+      SELECT @@MAX_CONNECTIONS AS max_connections;
+
+  - metric_name: sqlserver_blocked_sessions
+    type: gauge
+    help: Requests currently blocked by another session.
+    values: [blocked]
+    query: |
+      SELECT COUNT(*) AS blocked FROM sys.dm_exec_requests WHERE blocking_session_id <> 0;
+
+  - metric_name: sqlserver_database_online
+    type: gauge
+    help: 1 when the database is ONLINE, otherwise 0.
+    key_labels: [database_name]
+    values: [is_online]
+    query: |
+      SELECT name AS database_name, CASE WHEN state = 0 THEN 1 ELSE 0 END AS is_online FROM sys.databases;
+
+  - metric_name: sqlserver_database_size_bytes
+    type: gauge
+    help: Allocated database file size in bytes.
+    key_labels: [database_name]
+    values: [size_bytes]
+    query: |
+      SELECT DB_NAME(database_id) AS database_name, SUM(CAST(size AS bigint)) * 8192 AS size_bytes
+      FROM sys.master_files GROUP BY database_id;
+
+  - metric_name: sqlserver_page_life_expectancy_seconds
+    type: gauge
+    help: Buffer pool page life expectancy.
+    values: [cntr_value]
+    query: |
+      SELECT cntr_value FROM sys.dm_os_performance_counters
+      WHERE counter_name = 'Page life expectancy' AND object_name LIKE '%Buffer Manager%';
+
+  - metric_name: sqlserver_batch_requests_total
+    type: counter
+    help: Batch requests since instance start.
+    values: [cntr_value]
+    query: |
+      SELECT cntr_value FROM sys.dm_os_performance_counters WHERE counter_name = 'Batch Requests/sec';
+
+  - metric_name: sqlserver_deadlocks_total
+    type: counter
+    help: Deadlocks since instance start.
+    values: [cntr_value]
+    query: |
+      SELECT cntr_value FROM sys.dm_os_performance_counters
+      WHERE counter_name = 'Number of Deadlocks/sec' AND instance_name = '_Total';
+
+  - metric_name: sqlserver_wait_seconds_total
+    type: counter
+    help: Cumulative wait time for the ten largest non-idle wait types.
+    key_labels: [wait_type]
+    values: [wait_seconds]
+    query: |
+      SELECT TOP 10 wait_type, wait_time_ms / 1000.0 AS wait_seconds
+      FROM sys.dm_os_wait_stats
+      WHERE wait_time_ms > 0
+        AND wait_type NOT LIKE '%SLEEP%' AND wait_type NOT LIKE 'XE%' AND wait_type NOT LIKE 'BROKER%'
+        AND wait_type NOT LIKE 'PREEMPTIVE%' AND wait_type NOT LIKE 'HADR%' AND wait_type NOT LIKE 'QDS%'
+        AND wait_type NOT LIKE 'SQLTRACE%' AND wait_type NOT LIKE 'PVS%' AND wait_type NOT LIKE 'PWAIT%'
+        AND wait_type NOT IN ('LAZYWRITER_WAIT','LOGMGR_QUEUE','CHECKPOINT_QUEUE','REQUEST_FOR_DEADLOCK_SEARCH',
+          'DIRTY_PAGE_POLL','DISPATCHER_QUEUE_SEMAPHORE','CLR_AUTO_EVENT','CLR_MANUAL_EVENT','SOS_WORK_DISPATCHER',
+          'SP_SERVER_DIAGNOSTICS_SLEEP','FT_IFTS_SCHEDULER_IDLE_WAIT','ONDEMAND_TASK_QUEUE','KSOURCE_WAKEUP','WAITFOR')
+      ORDER BY wait_time_ms DESC;
+
+  - metric_name: sqlserver_ag_redo_lag_seconds
+    type: gauge
+    help: Always On secondary lag behind the primary (no series without availability groups).
+    key_labels: [database_name, replica_id]
+    values: [lag_seconds]
+    query: |
+      SELECT DB_NAME(database_id) AS database_name, CAST(replica_id AS varchar(40)) AS replica_id,
+             CAST(secondary_lag_seconds AS bigint) AS lag_seconds
+      FROM sys.dm_hadr_database_replica_states
+      WHERE secondary_lag_seconds IS NOT NULL;
+
+  - metric_name: sqlserver_last_full_backup_timestamp_seconds
+    type: gauge
+    help: Unix time (server local clock converted to UTC) of the last full backup; 0 when none is recorded.
+    key_labels: [database_name]
+    values: [finished_at]
+    query: |
+      SELECT d.name AS database_name,
+             ISNULL(DATEDIFF_BIG(second, '1970-01-01', DATEADD(minute, DATEDIFF(minute, SYSDATETIME(), SYSUTCDATETIME()), MAX(b.backup_finish_date))), 0) AS finished_at
+      FROM sys.databases d
+      LEFT JOIN msdb.dbo.backupset b ON b.database_name = d.name AND b.type = 'D'
+      WHERE d.name <> 'tempdb'
+      GROUP BY d.name;

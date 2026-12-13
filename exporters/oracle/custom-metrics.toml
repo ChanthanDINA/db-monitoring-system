@@ -1,0 +1,23 @@
+# Additional Oracle metrics. Mount into the exporter and list under metrics.custom.
+[[metric]]
+context = "resource"
+labels = ["resource_name"]
+metricsdesc = { current_utilization = "Current resource usage.", limit_value = "Configured resource limit." }
+request = '''
+SELECT 'processes' AS resource_name,
+       (SELECT COUNT(*) FROM v$process) AS current_utilization,
+       (SELECT TO_NUMBER(value) FROM v$parameter WHERE name = 'processes') AS limit_value
+FROM dual
+'''
+
+[[metric]]
+context = "dataguard"
+labels = ["lag_type"]
+metricsdesc = { lag_seconds = "Data Guard lag on a standby (no series on a primary)." }
+ignorezeroresult = true
+request = '''
+SELECT name AS lag_type,
+       EXTRACT(DAY FROM TO_DSINTERVAL(value)) * 86400 + EXTRACT(HOUR FROM TO_DSINTERVAL(value)) * 3600
+         + EXTRACT(MINUTE FROM TO_DSINTERVAL(value)) * 60 + EXTRACT(SECOND FROM TO_DSINTERVAL(value)) AS lag_seconds
+FROM v$dataguard_stats WHERE name = 'apply lag' AND value IS NOT NULL
+'''

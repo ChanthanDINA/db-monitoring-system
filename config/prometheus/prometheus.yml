@@ -1,0 +1,80 @@
+global:
+  scrape_interval: 30s
+  scrape_timeout: 15s
+  evaluation_interval: 30s
+  external_labels:
+    platform: dba-command-center
+
+rule_files: ["/etc/prometheus/rules/*.yml"]
+
+alerting:
+  alertmanagers:
+    - static_configs: [{targets: ["alertmanager:9093"]}]
+
+# Targets come from the control-plane inventory (http_sd). The files under targets/ remain
+# for hosts not yet in the inventory; never list the same exporter in both places.
+# If the control plane is down, Prometheus keeps the last discovered targets.
+scrape_configs:
+  - job_name: prometheus
+    static_configs: [{targets: ["prometheus:9090"]}]
+  - job_name: alertmanager
+    static_configs: [{targets: ["alertmanager:9093"]}]
+  - job_name: grafana
+    static_configs: [{targets: ["grafana:3000"]}]
+  - job_name: control-plane
+    honor_labels: true # metrics carry the monitored instance's own labels
+    static_configs: [{targets: ["control-plane:8000"]}]
+
+  - job_name: linux-nodes
+    sample_limit: 50000
+    http_sd_configs:
+      - url: http://control-plane:8000/sd/linux-nodes
+        authorization: {credentials_file: /run/secrets/discovery_token}
+    file_sd_configs: [{files: ["/etc/prometheus/targets/linux-nodes.yml"]}]
+
+  - job_name: windows-nodes
+    sample_limit: 50000
+    http_sd_configs:
+      - url: http://control-plane:8000/sd/windows-nodes
+        authorization: {credentials_file: /run/secrets/discovery_token}
+    file_sd_configs: [{files: ["/etc/prometheus/targets/windows-nodes.yml"]}]
+
+  - job_name: postgres
+    sample_limit: 50000
+    http_sd_configs:
+      - url: http://control-plane:8000/sd/postgres
+        authorization: {credentials_file: /run/secrets/discovery_token}
+    file_sd_configs: [{files: ["/etc/prometheus/targets/postgres.yml"]}]
+    metric_relabel_configs: # SQL text may contain personal data and is never stored as a label
+      - {source_labels: [sql_text], regex: .+, action: drop}
+      - {source_labels: [query], regex: .+, action: drop}
+
+  - job_name: mysql
+    sample_limit: 50000
+    http_sd_configs:
+      - url: http://control-plane:8000/sd/mysql
+        authorization: {credentials_file: /run/secrets/discovery_token}
+    file_sd_configs: [{files: ["/etc/prometheus/targets/mysql.yml"]}]
+    metric_relabel_configs: # SQL text may contain personal data and is never stored as a label
+      - {source_labels: [sql_text], regex: .+, action: drop}
+      - {source_labels: [query], regex: .+, action: drop}
+
+  - job_name: oracle
+    sample_limit: 50000
+    http_sd_configs:
+      - url: http://control-plane:8000/sd/oracle
+        authorization: {credentials_file: /run/secrets/discovery_token}
+    file_sd_configs: [{files: ["/etc/prometheus/targets/oracle.yml"]}]
+    metric_relabel_configs: # SQL text may contain personal data and is never stored as a label
+      - {source_labels: [sql_text], regex: .+, action: drop}
+      - {source_labels: [query], regex: .+, action: drop}
+
+  - job_name: sqlserver
+    sample_limit: 50000
+    http_sd_configs:
+      - url: http://control-plane:8000/sd/sqlserver
+        authorization: {credentials_file: /run/secrets/discovery_token}
+    file_sd_configs: [{files: ["/etc/prometheus/targets/sqlserver.yml"]}]
+    metric_relabel_configs: # SQL text may contain personal data and is never stored as a label
+      - {source_labels: [sql_text], regex: .+, action: drop}
+      - {source_labels: [query], regex: .+, action: drop}

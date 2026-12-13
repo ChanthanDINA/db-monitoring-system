@@ -1,0 +1,10 @@
+databases:
+  default:
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
+    url: ${DB_CONNECT_STRING}
+metrics:
+  scrapeInterval: 30s
+  custom: [/exporter/custom-metrics.toml]
+log:
+  disable: 1

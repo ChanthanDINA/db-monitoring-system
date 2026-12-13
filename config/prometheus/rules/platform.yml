@@ -1,0 +1,64 @@
+# The monitoring platform watching itself.
+groups:
+  - name: platform
+    rules:
+      - alert: Watchdog
+        expr: vector(1)
+        labels: {severity: info}
+        annotations:
+          summary: "Heartbeat: always firing"
+          description: "Proves Prometheus -> Alertmanager -> receivers works. Silence means the pipeline is broken."
+      - alert: PlatformComponentDown
+        expr: up{job=~"prometheus|alertmanager|grafana|control-plane"} == 0
+        for: 3m
+        labels: {severity: critical}
+        annotations:
+          summary: "Monitoring component {{ $labels.job }} is down"
+          description: "While the control plane is down, incidents are not recorded and inventory changes are not applied."
+      - alert: AlertPipelineBroken
+        expr: time() - dbacc_watchdog_last_received_timestamp_seconds > 900
+        labels: {severity: critical}
+        annotations:
+          summary: "The control plane receives no alerts from Alertmanager"
+          description: "No heartbeat for 15 minutes; incidents are not being recorded. Check the webhook token and Alertmanager logs."
+      - alert: AlertNotificationsFailing
+        expr: sum by (integration) (increase(alertmanager_notifications_failed_total[10m])) > 0
+        for: 5m
+        labels: {severity: critical}
+        annotations:
+          summary: "Alertmanager cannot deliver through {{ $labels.integration }}"
+          description: "Notifications are failing; see the Alertmanager logs."
+      - alert: ServiceDiscoveryFailing
+        expr: sum(increase(prometheus_sd_http_failures_total[10m])) > 0
+        for: 10m
+        labels: {severity: warning}
+        annotations:
+          summary: "Prometheus cannot read the inventory"
+          description: "Known targets are still scraped, but inventory changes are ignored."
+      - alert: PrometheusConfigInvalid
+        expr: prometheus_config_last_reload_successful == 0 or alertmanager_config_last_reload_successful == 0
+        for: 5m
+        labels: {severity: critical}
+        annotations:
+          summary: "{{ $labels.job }} rejected its configuration"
+          description: "The previous configuration is still active."
+      - alert: RuleEvaluationFailing
+        expr: sum by (rule_group) (increase(prometheus_rule_evaluation_failures_total[10m])) > 0
+        for: 5m
+        labels: {severity: critical}
+        annotations:
+          summary: "Rules in {{ $labels.rule_group }} fail to evaluate"
+          description: "Alerts in this group may not fire."
+      - alert: SlowQueryCollectionStale
+        expr: time() - dbacc_slow_query_last_success_timestamp_seconds > 1800
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: "No slow-query data from {{ $labels.instance }} for 30 minutes"
+          description: "See monitoring.collector_status.last_error or the Incidents and Queries dashboard."
+      - alert: CriticalIncidentUnacknowledged
+        expr: dbacc_incident_oldest_unacknowledged_seconds{severity="critical"} > 900
+        labels: {severity: warning}
+        annotations:
+          summary: "A critical incident has been unacknowledged for {{ $value | humanizeDuration }}"
+          description: "Acknowledge it through the incident API."

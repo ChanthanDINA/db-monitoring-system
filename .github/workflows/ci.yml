@@ -1,0 +1,22 @@
+name: ci
+on:
+  push: {branches: [main, master]}
+  pull_request:
+permissions: {contents: read}
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash scripts/validate.sh
+  boot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash scripts/bootstrap.sh
+      - run: docker compose up -d --build --wait --wait-timeout 300 proxy prometheus alertmanager collector
+      - run: sleep 90 && python3 scripts/smoke_test.py
+      - if: failure()
+        run: docker compose ps -a && docker compose logs --tail=100

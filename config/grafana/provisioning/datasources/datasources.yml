@@ -1,0 +1,25 @@
+apiVersion: 1
+datasources:
+  - name: Prometheus
+    uid: prometheus
+    type: prometheus
+    access: proxy
+    url: http://prometheus:9090
+    isDefault: true
+    editable: false
+    jsonData: {timeInterval: 30s, httpMethod: POST}
+  - name: Alertmanager
+    uid: alertmanager
+    type: alertmanager
+    access: proxy
+    url: http://alertmanager:9093
+    editable: false
+    jsonData: {implementation: prometheus}
+  - name: Management DB
+    uid: management-db
+    type: grafana-postgresql-datasource
+    url: management-db:5432
+    user: cc_grafana
+    editable: false
+    secureJsonData: {password: "$__file{/run/secrets/grafana_db_password}"}
+    jsonData: {database: $MANAGEMENT_DB, sslmode: disable, postgresVersion: 1700, maxOpenConns: 5}

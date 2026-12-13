@@ -1,0 +1,240 @@
+{
+ "uid": "dba-slow-queries",
+ "title": "Slow queries",
+ "tags": [
+  "dba"
+ ],
+ "timezone": "",
+ "schemaVersion": 41,
+ "version": 1,
+ "refresh": "1m",
+ "time": {
+  "from": "now-6h",
+  "to": "now"
+ },
+ "editable": false,
+ "graphTooltip": 1,
+ "links": [
+  {
+   "type": "dashboards",
+   "tags": [
+    "dba"
+   ],
+   "asDropdown": true,
+   "title": "Dashboards",
+   "includeVars": false,
+   "keepTime": true
+  }
+ ],
+ "templating": {
+  "list": [
+   {
+    "name": "instance",
+    "label": "Instance",
+    "type": "query",
+    "datasource": {
+     "type": "grafana-postgresql-datasource",
+     "uid": "management-db"
+    },
+    "refresh": 2,
+    "includeAll": true,
+    "multi": true,
+    "current": {
+     "text": [
+      "All"
+     ],
+     "value": [
+      "$__all"
+     ]
+    },
+    "query": "SELECT instance_code FROM monitoring.v_database_inventory WHERE collect_slow_queries ORDER BY 1"
+   }
+  ]
+ },
+ "annotations": {
+  "list": []
+ },
+ "panels": [
+  {
+   "type": "table",
+   "title": "Statements by total time in the selected period",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "management-db"
+   },
+   "description": "Literals are masked before storage. Each sample covers one collection interval.",
+   "targets": [
+    {
+     "refId": "A",
+     "rawSql": "SELECT instance_code AS instance, database_name AS database,\n  query_text_masked AS statement, sum(calls) AS calls, sum(total_duration_ms) AS \"total time\",\n  sum(total_duration_ms) / nullif(sum(calls), 0) AS \"mean time\", sum(rows_processed) AS rows, query_fingerprint AS fingerprint\nFROM monitoring.v_slow_queries WHERE $__timeFilter(observed_at) AND instance_code IN ($instance)\nGROUP BY 1, 2, 3, query_fingerprint ORDER BY sum(total_duration_ms) DESC LIMIT 100",
+     "format": "table",
+     "rawQuery": true,
+     "editorMode": "code",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "management-db"
+     }
+    }
+   ],
+   "options": {
+    "cellHeight": "sm",
+    "showHeader": true
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short"
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "statement"
+      },
+      "properties": [
+       {
+        "id": "custom.width",
+        "value": 560
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "total time"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "ms"
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "mean time"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "ms"
+       }
+      ]
+     }
+    ]
+   },
+   "id": 1,
+   "gridPos": {
+    "x": 0,
+    "y": 0,
+    "w": 24,
+    "h": 14
+   }
+  },
+  {
+   "type": "timeseries",
+   "title": "Database time spent in sampled statements",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "management-db"
+   },
+   "description": "",
+   "targets": [
+    {
+     "refId": "A",
+     "format": "time_series",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT $__timeGroupAlias(observed_at, '5m'), instance_code AS metric, sum(total_duration_ms) AS value\nFROM monitoring.v_slow_queries WHERE $__timeFilter(observed_at) AND instance_code IN ($instance) GROUP BY 1, 2 ORDER BY 1",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "management-db"
+     }
+    }
+   ],
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom"
+    },
+    "tooltip": {
+     "mode": "multi"
+    }
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "ms",
+     "color": {
+      "mode": "palette-classic-by-name"
+     },
+     "min": 0,
+     "custom": {
+      "lineWidth": 2,
+      "fillOpacity": 0,
+      "showPoints": "auto"
+     }
+    },
+    "overrides": []
+   },
+   "id": 2,
+   "gridPos": {
+    "x": 0,
+    "y": 14,
+    "w": 24,
+    "h": 8
+   }
+  },
+  {
+   "type": "table",
+   "title": "Collection status",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "management-db"
+   },
+   "description": "",
+   "targets": [
+    {
+     "refId": "A",
+     "rawSql": "SELECT instance_code AS instance, last_attempt_at AS \"last attempt\",\n  last_success_at AS \"last success\", coalesce(last_error, 'none') AS \"last error\"\nFROM monitoring.v_collector_status ORDER BY 1",
+     "format": "table",
+     "rawQuery": true,
+     "editorMode": "code",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "management-db"
+     }
+    }
+   ],
+   "options": {
+    "cellHeight": "sm",
+    "showHeader": true
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short"
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "last error"
+      },
+      "properties": [
+       {
+        "id": "custom.width",
+        "value": 700
+       }
+      ]
+     }
+    ]
+   },
+   "id": 3,
+   "gridPos": {
+    "x": 0,
+    "y": 22,
+    "w": 24,
+    "h": 7
+   }
+  }
+ ]
+}

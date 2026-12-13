@@ -1,0 +1,45 @@
+groups:
+  - name: hosts
+    rules:
+      - alert: HostUnreachable
+        expr: up{job=~"linux-nodes|windows-nodes"} == 0
+        for: 2m
+        labels: {severity: critical}
+        annotations:
+          summary: "Host {{ $labels.instance }} is unreachable"
+          description: "The host exporter cannot be scraped: host, network or exporter failure."
+      - alert: HostCpuHigh
+        expr: dba:host_cpu_used:ratio > 0.85
+        for: 10m
+        labels: {severity: warning}
+        annotations:
+          summary: "CPU at {{ $value | humanizePercentage }} on {{ $labels.instance }}"
+          description: "Above 85% for 10 minutes."
+      - alert: HostMemoryHigh
+        expr: dba:host_memory_used:ratio > 0.9
+        for: 10m
+        labels: {severity: warning}
+        annotations:
+          summary: "Memory at {{ $value | humanizePercentage }} on {{ $labels.instance }}"
+          description: "Above 90% for 10 minutes."
+      - alert: FilesystemSpaceLow
+        expr: dba:filesystem_free:ratio < 0.15
+        for: 10m
+        labels: {severity: warning}
+        annotations:
+          summary: "{{ $value | humanizePercentage }} free on {{ $labels.instance }} {{ $labels.mountpoint }}{{ $labels.volume }}"
+          description: "Less than 15% free for 10 minutes."
+      - alert: FilesystemSpaceCritical
+        expr: dba:filesystem_free:ratio < 0.07
+        for: 5m
+        labels: {severity: critical}
+        annotations:
+          summary: "Only {{ $value | humanizePercentage }} free on {{ $labels.instance }} {{ $labels.mountpoint }}{{ $labels.volume }}"
+          description: "Databases stop when they cannot write."
+      - alert: FilesystemFullIn4Days
+        expr: dba:filesystem_free:ratio < 0.4 and predict_linear(dba:filesystem_free:ratio[1d], 4 * 86400) < 0
+        for: 3h
+        labels: {severity: warning}
+        annotations:
+          summary: "{{ $labels.instance }} {{ $labels.mountpoint }}{{ $labels.volume }} fills within 4 days at the current rate"
+          description: "Linear projection of the last 24 hours. Currently {{ $value | humanizePercentage }} free."

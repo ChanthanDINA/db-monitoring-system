@@ -1,0 +1,5 @@
+instance_code,server_code,engine,instance_name,address,port,service_name,role,exporter_address,exporter_port,credential_reference,collect_slow_queries,backup_rpo_hours
+erp-pg-prod,db-linux-01,POSTGRESQL,ERP production,db-linux-01.corp.example,5432,,primary,,9187,erp-pg-prod,true,24
+crm-my-prod,db-linux-01,MYSQL,CRM production,db-linux-01.corp.example,3306,,primary,,9104,,false,24
+hr-ora-prod,db-linux-01,ORACLE,HR production,db-linux-01.corp.example,1521,HRPDB,primary,,9161,hr-ora-prod,true,24
+fin-ms-prod,db-win-01,SQLSERVER,Finance production,db-win-01.corp.example,1433,,primary,,9399,fin-ms-prod,true,24

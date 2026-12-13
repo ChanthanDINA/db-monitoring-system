@@ -1,0 +1,10 @@
+# LAB ONLY: trustservercertificate and inline credentials are not acceptable in production.
+global:
+  scrape_timeout: 10s
+  scrape_timeout_offset: 500ms
+  min_interval: 0s
+target:
+  data_source_name: "sqlserver://dba_monitor:Lab-Only-Passw0rd@lab-sqlserver:1433?database=master&encrypt=true&trustservercertificate=true"
+  collectors: [sqlserver_basic]
+collector_files:
+  - "/collectors/*.collector.yml"

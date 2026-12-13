@@ -1,0 +1,3 @@
+server_code,environment,hostname,fqdn,ip_address,operating_system,location,owner_team,criticality,node_exporter_port,windows_exporter_port
+db-linux-01,PROD,db-linux-01,db-linux-01.corp.example,10.10.10.11,linux,DC1,ERP,critical,9100,
+db-win-01,PROD,db-win-01,db-win-01.corp.example,10.10.10.21,windows,DC1,Finance,high,,9182

@@ -1,0 +1,6 @@
+# Store this file outside source control; chmod 600.
+[client]
+user=dba_monitor
+password=REPLACE_WITH_SECRET
+host=127.0.0.1
+port=3306

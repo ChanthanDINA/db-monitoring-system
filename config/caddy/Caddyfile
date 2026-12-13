@@ -1,0 +1,40 @@
+{
+	admin off
+	auto_https disable_redirects
+}
+
+# TLS_CERT=internal issues from Caddy's private CA. For a corporate certificate, put
+# tls.crt and tls.key in secrets/tls and set TLS_CERT="/certs/tls.crt /certs/tls.key".
+https://{$PUBLIC_HOST} {
+	tls {$TLS_CERT}
+	encode zstd gzip
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		Referrer-Policy same-origin
+		-Server
+	}
+	request_body {
+		max_size 5MB
+	}
+
+	# Only the versioned API is published; /metrics, /sd and /webhooks stay internal.
+	handle_path /control/* {
+		handle /api/v1/* {
+			reverse_proxy control-plane:8000
+		}
+		handle {
+			respond 404
+		}
+	}
+	handle {
+		reverse_proxy grafana:3000
+	}
+	log {
+		output stdout
+		format filter {
+			request>headers>Authorization delete
+			request>headers>Cookie delete
+		}
+	}
+}

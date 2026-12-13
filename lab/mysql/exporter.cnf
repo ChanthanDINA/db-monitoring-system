@@ -1,0 +1,6 @@
+# LAB ONLY credentials.
+[client]
+user=dba_monitor
+password=Lab-Only-Passw0rd
+host=lab-mysql
+port=3306

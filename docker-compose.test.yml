@@ -1,0 +1,21 @@
+# Throwaway test run:  docker compose -f docker-compose.test.yml run --build --rm tests
+name: dbacc-test
+services:
+  db:
+    image: postgres:17.12
+    environment: {POSTGRES_USER: dba_admin, POSTGRES_DB: dba_monitoring, POSTGRES_PASSWORD: test}
+    tmpfs: [/var/lib/postgresql/data]
+    healthcheck: {test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "dba_admin", "-d", "dba_monitoring"], interval: 2s, retries: 30}
+  tests:
+    build: {context: ., dockerfile: services/control-plane/Dockerfile, target: test}
+    depends_on: {db: {condition: service_healthy}}
+    environment: {DB_HOST: db, SECRETS_DIR: /secrets}
+    configs:
+      - {source: pw, target: /secrets/management_password}
+      - {source: pw, target: /secrets/app_db_password}
+      - {source: webhook, target: /secrets/webhook_token}
+      - {source: discovery, target: /secrets/discovery_token}
+configs:
+  pw: {content: test}
+  webhook: {content: webhook}
+  discovery: {content: discovery}

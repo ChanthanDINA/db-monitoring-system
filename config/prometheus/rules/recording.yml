@@ -1,0 +1,64 @@
+# Engine-neutral series: alerts and dashboards use these, so every engine is judged alike.
+groups:
+  - name: database-normalised
+    rules:
+      # 1 = accepting monitoring connections. An unreachable exporter counts as unavailable.
+      - record: dba:database_up
+        expr: |
+          max by (instance, server, engine, environment, criticality, team) (
+            pg_up or mysql_up or oracledb_up or up{job="sqlserver"}
+            or (up{job=~"postgres|mysql|oracle"} == 0)
+          )
+      - record: dba:connections_used
+        expr: |
+          sum by (instance, server, engine, environment, criticality, team) (
+            pg_stat_activity_count or mysql_global_status_threads_connected or sqlserver_user_sessions
+            or oracledb_resource_current_utilization{resource_name="processes"}
+          )
+      - record: dba:connections_max
+        expr: |
+          max by (instance, server, engine, environment, criticality, team) (
+            pg_settings_max_connections or mysql_global_variables_max_connections or sqlserver_max_user_connections
+            or oracledb_resource_limit_value{resource_name="processes"}
+          )
+      - record: dba:connections_used:ratio
+        expr: dba:connections_used / (dba:connections_max > 0)
+      - record: dba:transactions:rate5m
+        expr: |
+          sum by (instance, server, engine, environment, criticality, team) (
+            rate(pg_stat_database_xact_commit[5m]) or rate(mysql_global_status_commands_total{command=~"commit|rollback"}[5m])
+            or rate(oracledb_activity_user_commits[5m]) or rate(sqlserver_batch_requests_total[5m])
+          )
+      - record: dba:deadlocks:increase10m
+        expr: |
+          sum by (instance, server, engine, environment, criticality, team) (
+            increase(pg_stat_database_deadlocks[10m]) or increase(mysql_global_status_innodb_deadlocks[10m])
+            or increase(sqlserver_deadlocks_total[10m])
+          )
+      - record: dba:replication_lag_seconds
+        expr: |
+          max by (instance, server, engine, environment, criticality, team) (
+            (pg_replication_lag_seconds and on (instance) (pg_replication_is_replica == 1))
+            or {__name__=~"mysql_slave_status_seconds_behind_(master|source)"}
+            or sqlserver_ag_redo_lag_seconds or oracledb_dataguard_lag_seconds
+          )
+      - record: dba:size_bytes
+        expr: |
+          sum by (instance, server, engine, environment, criticality, team) (
+            pg_database_size_bytes or sqlserver_database_size_bytes or oracledb_tablespace_bytes
+          )
+  - name: host-normalised
+    rules:
+      - record: dba:host_cpu_used:ratio
+        expr: |
+          1 - (avg by (instance, server, environment, criticality, team) (rate(node_cpu_seconds_total{mode="idle"}[5m]))
+            or avg by (instance, server, environment, criticality, team) (rate(windows_cpu_time_total{mode="idle"}[5m])))
+      - record: dba:host_memory_used:ratio
+        expr: |
+          1 - (node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes
+            or windows_memory_available_bytes / windows_memory_physical_total_bytes
+            or windows_memory_available_bytes / windows_cs_physical_memory_bytes)
+      - record: dba:filesystem_free:ratio
+        expr: |
+          node_filesystem_avail_bytes{fstype!~"tmpfs|overlay|squashfs|iso9660|erofs|9p|fuse.*"} / (node_filesystem_size_bytes > 0)
+          or windows_logical_disk_free_bytes{volume!~"HarddiskVolume.*"} / (windows_logical_disk_size_bytes > 0)

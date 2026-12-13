@@ -54,7 +54,7 @@ for file in sorted((ROOT / "config/grafana/dashboards").glob("*.json")):
             count += 1
             query = dict(target, intervalMs=60000, maxDataPoints=300)
             if "expr" in query:
-                for name in ("$environment", "$instance"):
+                for name in ("$environment", "$instance", "$server"):
                     query["expr"] = query["expr"].replace(name, ".*")
             else:
                 query["rawSql"] = query["rawSql"].replace(

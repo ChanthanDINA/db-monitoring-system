@@ -1,2 +1,2 @@
-server_code,environment,hostname,operating_system,owner_team
-lab-host,DEV,lab-host,linux,DBA
+server_code,environment,hostname,fqdn,operating_system,owner_team,node_exporter_port
+lab-host,DEV,lab-host,node-exporter,linux,DBA,9100

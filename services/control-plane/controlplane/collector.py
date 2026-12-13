@@ -176,34 +176,42 @@ class Collector:
         self.baseline: dict = {}
 
     def collect(self, target: dict) -> None:
-        instance_id, error = target["instance_id"], None
-        deltas = []
+        """One broken target must never stop the others, so every failure ends up in collector_status."""
+        error = None
         try:
-            stats = READERS[target["engine_code"]](target, load_credential(target["credential_reference"]))
-            merged = {s.key: s for s in stats}
-            if instance_id in self.baseline:
-                deltas = interval_deltas(self.baseline[instance_id], list(merged.values()), len(stats) >= CAP)
-            self.baseline[instance_id] = merged
-        except Exception as exc:  # one broken target must never stop the others
+            self._sample(target)
+        except Exception as exc:
             # Type and first line only: driver messages can echo connection details.
-            error = f"{type(exc).__name__}: {str(exc).splitlines()[0] if str(exc) else ''}"[:500]
+            error = f"{type(exc).__name__}: {str(exc).splitlines()[0] if str(exc) else ''}"[:500].replace("\0", " ")
             log.warning("%s: %s", target["instance_code"], error)
-        with psycopg.connect(**settings.app_dsn()) as conn:
-            for stat, calls, total, rows in deltas:
+        try:
+            with psycopg.connect(**settings.app_dsn()) as conn:
                 conn.execute(
-                    """INSERT INTO monitoring.slow_queries(instance_id, observed_at, database_name, database_user,
-                         query_fingerprint, query_text_masked, calls, mean_duration_ms, max_duration_ms,
-                         total_duration_ms, rows_processed, source_system)
-                       VALUES (%s, now(), %s, %s, %s, %s, %s, %s, %s, %s, %s, 'control-plane')""",
-                    (instance_id, stat.database, stat.user, stat.fingerprint,
-                     mask_sql(stat.text, target["engine_code"]), calls, total / calls, stat.max_ms, total, rows),
-                )
-            conn.execute(
-                """INSERT INTO monitoring.collector_status(instance_id, last_attempt_at, last_success_at, last_error)
-                   VALUES (%(id)s, now(), CASE WHEN %(error)s::text IS NULL THEN now() END, %(error)s)
-                   ON CONFLICT (instance_id) DO UPDATE SET last_attempt_at = now(), last_error = EXCLUDED.last_error,
-                     last_success_at = coalesce(EXCLUDED.last_success_at, monitoring.collector_status.last_success_at)
-                """, {"id": instance_id, "error": error})
+                    """INSERT INTO monitoring.collector_status(instance_id, last_attempt_at, last_success_at, last_error)
+                       VALUES (%(id)s, now(), CASE WHEN %(error)s::text IS NULL THEN now() END, %(error)s)
+                       ON CONFLICT (instance_id) DO UPDATE SET last_attempt_at = now(), last_error = EXCLUDED.last_error,
+                         last_success_at = coalesce(EXCLUDED.last_success_at, monitoring.collector_status.last_success_at)
+                    """, {"id": target["instance_id"], "error": error})
+        except psycopg.Error as exc:
+            log.error("%s: cannot record status: %s", target["instance_code"], exc)
+
+    def _sample(self, target: dict) -> None:
+        instance_id, engine = target["instance_id"], target["engine_code"]
+        stats = READERS[engine](target, load_credential(target["credential_reference"]))
+        current = {s.key: s for s in stats}
+        previous = self.baseline.get(instance_id)
+        self.baseline[instance_id] = current
+        if previous is None:
+            return
+        rows = [(instance_id, stat.database, stat.user, stat.fingerprint, mask_sql(stat.text, engine), calls,
+                 total / calls, stat.max_ms, total, count)
+                for stat, calls, total, count in interval_deltas(previous, list(current.values()), len(stats) >= CAP)]
+        with psycopg.connect(**settings.app_dsn()) as conn, conn.cursor() as cur:
+            cur.executemany(
+                """INSERT INTO monitoring.slow_queries(instance_id, observed_at, database_name, database_user,
+                     query_fingerprint, query_text_masked, calls, mean_duration_ms, max_duration_ms,
+                     total_duration_ms, rows_processed, source_system)
+                   VALUES (%s, now(), %s, %s, %s, %s, %s, %s, %s, %s, %s, 'control-plane')""", rows)
 
 
 def purge(conn) -> None:

@@ -4,5 +4,6 @@ providers:
     folder: DBA Command Center
     type: file
     disableDeletion: true
+    updateIntervalSeconds: 30 # above 10 = polling; file events do not cross Docker Desktop mounts
     allowUiUpdates: false # dashboards are code: edit scripts/build_dashboards.py
     options: {path: /var/lib/grafana/dashboards}

@@ -26,6 +26,7 @@ _PASSWORD = re.compile(
 def mask_sql(text: str | None, engine: str) -> str:
     if not text:
         return ""
+    text = text.replace("\0", " ")  # legal in some engines, unstorable in PostgreSQL text
 
     def replace(match: re.Match) -> str:
         if match["comment"]:

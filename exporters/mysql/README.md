@@ -16,5 +16,8 @@ Neither account can read application tables. Copy [my.cnf.example](my.cnf.exampl
 mode `0600`, owned by the service account, then run v0.21.0:
 
 ```bash
-mysqld_exporter --config.my-cnf=/etc/.mysqld_exporter.cnf --web.listen-address=:9104
+mysqld_exporter --config.my-cnf=/etc/.mysqld_exporter.cnf --web.listen-address=:9104 --collect.info_schema.innodb_tablespaces
 ```
+
+The last flag supplies database size. It creates two series per table, so omit it on instances with many thousands of
+tables.

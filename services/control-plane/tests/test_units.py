@@ -22,6 +22,7 @@ from controlplane.render_alertmanager import build
     ('ALTER USER u IDENTIFIED BY "hunter two"', "ORACLE", "ALTER USER u IDENTIFIED BY ?"),
     ("CREATE LOGIN x WITH PASSWORD = 'hunter2'", "SQLSERVER", "CREATE LOGIN x WITH PASSWORD = ?"),
     (None, "MYSQL", ""),
+    ("SELECT a\0 FROM t WHERE b = 'x\0y'", "SQLSERVER", "SELECT a FROM t WHERE b = ?"),
 ])
 def test_masking(sql, engine, expected):
     assert mask_sql(sql, engine) == expected

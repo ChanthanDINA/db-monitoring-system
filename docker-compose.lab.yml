@@ -48,7 +48,7 @@ services:
   lab-mysql-exporter:
     <<: *lab
     image: prom/mysqld-exporter:v0.21.0
-    command: [--config.my-cnf=/etc/exporter.cnf]
+    command: [--config.my-cnf=/etc/exporter.cnf, --collect.info_schema.innodb_tablespaces]
     volumes: ["./lab/mysql/exporter.cnf:/etc/exporter.cnf:ro"]
 
   lab-sqlserver:

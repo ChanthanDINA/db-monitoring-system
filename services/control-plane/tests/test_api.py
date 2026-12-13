@@ -7,7 +7,7 @@ import psycopg
 import pytest
 from fastapi.testclient import TestClient
 
-from controlplane import api, migrate, settings
+from controlplane import api, collector, migrate, settings
 
 pytestmark = pytest.mark.skipif("DB_HOST" not in os.environ, reason="needs PostgreSQL; run make test")
 NOW = datetime.now(timezone.utc)
@@ -166,6 +166,28 @@ def test_database_privileges(owner):
             ro.execute("SELECT * FROM monitoring.api_tokens")
     with pytest.raises(psycopg.errors.RaiseException):
         owner.execute("DELETE FROM monitoring.operator_audit")
+
+
+def test_collector_stores_deltas_and_survives_a_bad_target(owner, monkeypatch):
+    iid = owner.execute("SELECT instance_id FROM monitoring.database_instances WHERE instance_code='cc-management-db'").fetchone()[0]
+    target = dict(instance_id=iid, instance_code="cc-management-db", engine_code="POSTGRESQL", credential_reference="x")
+    samples = iter([
+        [collector.Stat("q1", "db", "u", "SELECT 'a\0b'", 1, 10.0, 10.0, 1)],
+        [collector.Stat("q1", "db", "u", "SELECT 'a\0b'", 3, 30.0, 12.0, 3)],
+        [collector.Stat("q1", "bad\0name", "u", "SELECT 1", 9, 90.0, 12.0, 3)],
+    ])
+    monkeypatch.setattr(collector, "load_credential", lambda ref: {})
+    monkeypatch.setitem(collector.READERS, "POSTGRESQL", lambda t, c: next(samples))
+    status = lambda: owner.execute("SELECT last_success_at, last_error FROM monitoring.collector_status").fetchone()
+    worker = collector.Collector()
+    worker.collect(target)
+    worker.collect(target)
+    assert owner.execute("SELECT query_text_masked, calls, mean_duration_ms FROM monitoring.slow_queries").fetchall() \
+        == [("SELECT ?", 2, 10)]
+    succeeded, error = status()
+    assert succeeded and error is None
+    worker.collect(target)  # cannot be stored: recorded, not raised
+    assert status()[0] == succeeded and "DataError" in status()[1]
 
 
 def test_modified_migration_is_refused(owner, tmp_path, monkeypatch):

@@ -46,6 +46,7 @@ groups:
         expr: |
           sum by (instance, server, engine, environment, criticality, team) (
             pg_database_size_bytes or sqlserver_database_size_bytes or oracledb_tablespace_bytes
+            or mysql_info_schema_innodb_tablespace_file_size_bytes
           )
   - name: host-normalised
     rules:
@@ -62,3 +63,34 @@ groups:
         expr: |
           node_filesystem_avail_bytes{fstype!~"tmpfs|overlay|squashfs|iso9660|erofs|9p|fuse.*"} / (node_filesystem_size_bytes > 0)
           or windows_logical_disk_free_bytes{volume!~"HarddiskVolume.*"} / (windows_logical_disk_size_bytes > 0)
+  # Totals and usage per server, keyed by "server" so databases can be joined to the machine they run on.
+  - name: server-capacity
+    rules:
+      - record: dba:server_cpu_cores
+        expr: |
+          count by (server) (node_cpu_seconds_total{mode="idle",server!=""})
+          or count by (server) (windows_cpu_time_total{mode="idle",server!=""})
+      - record: dba:server_cpu_used_cores
+        expr: max by (server) (dba:host_cpu_used:ratio{server!=""}) * dba:server_cpu_cores
+      - record: dba:server_memory_total_bytes
+        expr: |
+          max by (server) (node_memory_MemTotal_bytes{server!=""} or windows_memory_physical_total_bytes{server!=""}
+            or windows_cs_physical_memory_bytes{server!=""})
+      - record: dba:server_memory_used_bytes
+        expr: max by (server) (dba:host_memory_used:ratio{server!=""}) * dba:server_memory_total_bytes
+      # A device mounted in several places is counted once.
+      - record: dba:server_disk_total_bytes
+        expr: |
+          sum by (server) (
+            max by (server, device) (node_filesystem_size_bytes{server!="",fstype!~"tmpfs|rootfs|overlay|squashfs|iso9660|erofs|9p|nfs.*|cifs|fuse.*"})
+            or max by (server, volume) (windows_logical_disk_size_bytes{server!="",volume!~"HarddiskVolume.*"})
+          )
+      - record: dba:server_disk_used_bytes
+        expr: |
+          sum by (server) (
+            max by (server, device) (
+              node_filesystem_size_bytes{server!="",fstype!~"tmpfs|rootfs|overlay|squashfs|iso9660|erofs|9p|nfs.*|cifs|fuse.*"}
+              - node_filesystem_avail_bytes)
+            or max by (server, volume) (windows_logical_disk_size_bytes{server!="",volume!~"HarddiskVolume.*"}
+              - windows_logical_disk_free_bytes)
+          )

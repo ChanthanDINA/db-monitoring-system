@@ -83,3 +83,36 @@ tests:
       - expr: count by (instance) (ALERTS{alertname="FilesystemSpaceLow",alertstate="firing",instance="w1"})
         eval_time: 20m
         exp_samples: [{labels: '{instance="w1"}', value: 1}]
+
+  - name: server capacity counts each disk once on Linux and Windows
+    interval: 1m
+    input_series:
+      - {series: 'node_filesystem_size_bytes{server="l1",instance="l1",device="/dev/sda",mountpoint="/",fstype="xfs"}', values: '100x30'}
+      - {series: 'node_filesystem_size_bytes{server="l1",instance="l1",device="/dev/sda",mountpoint="/bind",fstype="xfs"}', values: '100x30'}
+      - {series: 'node_filesystem_size_bytes{server="l1",instance="l1",device="/dev/sdb",mountpoint="/data",fstype="xfs"}', values: '300x30'}
+      - {series: 'node_filesystem_avail_bytes{server="l1",instance="l1",device="/dev/sda",mountpoint="/",fstype="xfs"}', values: '60x30'}
+      - {series: 'node_filesystem_avail_bytes{server="l1",instance="l1",device="/dev/sda",mountpoint="/bind",fstype="xfs"}', values: '60x30'}
+      - {series: 'node_filesystem_avail_bytes{server="l1",instance="l1",device="/dev/sdb",mountpoint="/data",fstype="xfs"}', values: '100x30'}
+      - {series: 'windows_logical_disk_size_bytes{server="w1",instance="w1",volume="C:"}', values: '100x30'}
+      - {series: 'windows_logical_disk_free_bytes{server="w1",instance="w1",volume="C:"}', values: '25x30'}
+      - {series: 'windows_cpu_time_total{server="w1",instance="w1",core="0,0",mode="idle"}', values: '0+30x30'}
+      - {series: 'windows_cpu_time_total{server="w1",instance="w1",core="0,1",mode="idle"}', values: '0+30x30'}
+      - {series: 'windows_memory_physical_total_bytes{server="w1",instance="w1"}', values: '1000x30'}
+      - {series: 'windows_memory_available_bytes{server="w1",instance="w1"}', values: '400x30'}
+    promql_expr_test:
+      - expr: dba:server_disk_total_bytes
+        eval_time: 10m
+        exp_samples:
+          - {labels: 'dba:server_disk_total_bytes{server="l1"}', value: 400}
+          - {labels: 'dba:server_disk_total_bytes{server="w1"}', value: 100}
+      - expr: dba:server_disk_used_bytes
+        eval_time: 10m
+        exp_samples:
+          - {labels: 'dba:server_disk_used_bytes{server="l1"}', value: 240}
+          - {labels: 'dba:server_disk_used_bytes{server="w1"}', value: 75}
+      - expr: dba:server_cpu_used_cores
+        eval_time: 15m
+        exp_samples: [{labels: 'dba:server_cpu_used_cores{server="w1"}', value: 1}]
+      - expr: dba:server_memory_used_bytes
+        eval_time: 10m
+        exp_samples: [{labels: 'dba:server_memory_used_bytes{server="w1"}', value: 600}]

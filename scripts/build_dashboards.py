@@ -104,6 +104,54 @@ def dashboard(uid, title, panels, variables=(), time="now-6h"):
             "templating": {"list": list(variables)}, "annotations": {"list": []}, "panels": panels}
 
 
+def on_server(metric, where):
+    """A server figure repeated for every database on that server, carrying the database's labels."""
+    return f"(dba:database_up{{{where}}} >= bool 0) * on (server) group_left () {metric}"
+
+
+def resource_table(where, h=9):
+    """One row per database: total, used and percentage of CPU, memory and disk of its server."""
+    queries, names, overrides = [], {}, []
+
+    def add(title, expr, unit, width=92, **props):
+        ref = chr(ord("A") + len(queries))
+        queries.append(prom(expr, ref=ref, instant=True, table=True))
+        names[f"Value #{ref}"] = title
+        overrides.append(column(title, unit=unit, custom__width=width, **props))
+
+    for title, metric, unit in (("CPU", "cpu", "cores"), ("RAM", "memory", "bytes"), ("Disk", "disk", "bytes")):
+        total = f"dba:server_{metric}_" + ("cores" if metric == "cpu" else "total_bytes")
+        used = f"dba:server_{metric}_used_" + ("cores" if metric == "cpu" else "bytes")
+        shown = {"unit": "suffix: cores"} if unit == "cores" else {"unit": unit}
+        add(f"{title} total", on_server(total, where), shown["unit"], decimals=0 if unit == "cores" else 1)
+        add(f"{title} used", on_server(used, where), shown["unit"], decimals=1)
+        add(f"{title} used %", on_server(f"({used} / {total})", where), "percentunit", 115, min=0, max=1, decimals=0,
+            thresholds=steps((GOOD, None), (WARN, 0.85), (CRIT, 0.93)), color={"mode": "thresholds"},
+            custom__cellOptions={"type": "gauge", "mode": "basic", "valueDisplayMode": "text"})
+    add("Database size", f"dba:size_bytes{{{where}}}", "bytes", 110, decimals=1)
+    order = ["instance", "engine", "server", *names]
+    hidden = {k: True for k in ("Time", "environment", "criticality", "team", "__name__")}
+    return panel("table", "CPU, RAM and disk by database", 24, h, queries,
+                 description="Totals and usage of the server each database runs on. Databases sharing a server show the "
+                             "same figures. Database size is the space taken by the database itself.",
+                 options={"cellHeight": "sm", "showHeader": True},
+                 overrides=[column("Database", custom__width=145), column("Engine", custom__width=95),
+                            column("Server", custom__width=150), *overrides],
+                 transformations=[{"id": "merge", "options": {}}, {"id": "organize", "options": {
+                     "excludeByName": hidden, "indexByName": {n: i for i, n in enumerate(order)},
+                     "renameByName": {"instance": "Database", "engine": "Engine", "server": "Server"} | names}}])
+
+
+def used_and_total(title, used, total, unit, h=8):
+    """Usage over time against the total, one pair of lines per server."""
+    chart = series(title, [prom(used + '{server=~"$server"}', "{{server}} used"),
+                           prom(total + '{server=~"$server"}', "{{server}} total", "B")], unit, h=h)
+    chart["fieldConfig"]["overrides"] = [{"matcher": {"id": "byFrameRefID", "options": "B"}, "properties": [
+        {"id": "custom.lineStyle", "value": {"fill": "dash", "dash": [8, 6]}},
+        {"id": "custom.lineWidth", "value": 1}]}]
+    return chart
+
+
 SEVERITY = coloured("severity", {"critical": CRIT, "warning": WARN})
 ENV_VAR = variable("environment", "label_values(dba:database_up, environment)")
 
@@ -131,6 +179,7 @@ DASHBOARDS = {
         stat("Backups past RPO", f"count(time() - dbacc_backup_last_success_timestamp_seconds{{{FLEET}}}"
              f" > dbacc_backup_rpo_seconds{{{FLEET}}}) or vector(0)", OK_IS_ZERO),
         availability("Database availability", f"dba:database_up{{{FLEET}}}", "{{instance}} ({{engine}})", h=10),
+        resource_table(FLEET),
         series("Connections used, ten highest", [prom(f"topk(10, dba:connections_used:ratio{{{FLEET}}})", "{{instance}}")],
                "percentunit", limit=0.95, maximum=1),
         series("Replication lag", f"dba:replication_lag_seconds{{{FLEET}}}", "s",
@@ -139,8 +188,16 @@ DASHBOARDS = {
                description="Commits for PostgreSQL and Oracle, explicit commits and rollbacks for MySQL, batch requests for "
                            "SQL Server. Compare an instance with itself, not with another engine."),
         series("Database size", f"dba:size_bytes{{{FLEET}}}", "bytes",
-               description="MySQL is absent: its exporter does not report size by default."),
+               description="MySQL needs the exporter flag --collect.info_schema.innodb_tablespaces."),
     ], [ENV_VAR]),
+
+    "resources": dashboard("dba-resources", "CPU, RAM and disk", [
+        resource_table('server=~"$server"', h=10),
+        used_and_total("CPU cores", "dba:server_cpu_used_cores", "dba:server_cpu_cores", "short"),
+        used_and_total("RAM", "dba:server_memory_used_bytes", "dba:server_memory_total_bytes", "bytes"),
+        used_and_total("Disk", "dba:server_disk_used_bytes", "dba:server_disk_total_bytes", "bytes"),
+        series("Database size", 'dba:size_bytes{server=~"$server"}', "bytes"),
+    ], [variable("server", "label_values(dba:database_up, server)")]),
 
     "postgresql": engine_dashboard("dba-postgresql", "PostgreSQL", "postgresql", [
         series("Cache hit ratio", [prom(
